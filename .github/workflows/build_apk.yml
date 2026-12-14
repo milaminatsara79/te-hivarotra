@@ -1,4 +1,4 @@
-name: Build Flutter APK
+name: Build Protected Flutter APK
 
 on:
   push:
@@ -26,19 +26,36 @@ jobs:
       - name: Générer les dossiers Android si absents
         run: flutter create . --platforms=android
 
-      - name: Récupérer les dépendances
-        run: flutter pub get
-
-      - name: Activer R8 et bloquer extraction USB
+      - name: Renforcer la sécurité Android (R8 & Backup)
         run: |
           sed -i 's/android:allowBackup="true"/android:allowBackup="false"/g' android/app/src/main/AndroidManifest.xml || true
           echo "android.enableR8.fullMode=true" >> android/gradle.properties
 
-      - name: Compiler l'APK Release Protégé
+      - name: Générer une clé de signature privée
+        run: |
+          keytool -genkey -v -keystore android/app/upload-keystore.jks \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -alias upload -storepass "tsarA@79!" \
+            -keypass "tsarA@79!" \
+            -dname "CN=VendeurApp, OU=Dev, O=MonEntreprise, L=Toamasina, C=MG"
+
+      - name: Configurer la signature dans Gradle
+        run: |
+          cat << 'EOF' > android/key.properties
+          storePassword=MotDePasseSecret2026!
+          keyPassword=MotDePasseSecret2026!
+          keyAlias=upload
+          storeFile=upload-keystore.jks
+          EOF
+
+      - name: Récupérer les dépendances
+        run: flutter pub get
+
+      - name: Compiler l'APK Release Obfusqué et Signé
         run: flutter build apk --release --obfuscate --split-debug-info=build/app/outputs/symbols
 
-      - name: Exporter l'APK
+      - name: Exporter l'APK sécurisé
         uses: actions/upload-artifact@v4
         with:
-          name: app-release-apk
+          name: app-release-protege-apk
           path: build/app/outputs/flutter-apk/app-release.apk
