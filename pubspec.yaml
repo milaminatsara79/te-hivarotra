@@ -1,7 +1,7 @@
-name: mon_application
+name: hay-varotra
 description: Application Android développée avec Flutter
 
-publish_to: 'te-hivarotra'
+publish_to: 'none'
 
 version: 1.0.0+1
 
