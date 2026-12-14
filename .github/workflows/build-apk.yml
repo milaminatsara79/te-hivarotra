@@ -24,12 +24,15 @@ jobs:
 
       - name: Install dependencies
         run: flutter pub get
-
-      - name: Build APK
-        run: flutter build apk --release
-
+        
+      - name: Generate Android Icon
+        run: dart run flutter_launcher_icons
+        
+      - name: Build Protected APK
+        run: flutter build apk --release --obfuscate --split-debug-info=build/debug-info
+  
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: android-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: build/app/outputs/flutter-apk/hay-varotra.apk
