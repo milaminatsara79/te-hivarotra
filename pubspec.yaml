@@ -26,12 +26,9 @@ dev_dependencies:
 flutter:
   uses-material-design: true
 
-  assets:
-    - assets/icon.png
-
 # Configuration de l'icône Android
 flutter_launcher_icons:
   android: true
   ios: false
-  image_path: "assets/icon.png"
+  image_path: "icon.png"
   min_sdk_android: 21
