@@ -29,6 +29,11 @@ jobs:
       - name: Récupérer les dépendances
         run: flutter pub get
 
+      - name: Activer R8 et bloquer extraction USB
+        run: |
+          sed -i 's/android:allowBackup="true"/android:allowBackup="false"/g' android/app/src/main/AndroidManifest.xml || true
+          echo "android.enableR8.fullMode=true" >> android/gradle.properties
+
       - name: Compiler l'APK Release Protégé
         run: flutter build apk --release --obfuscate --split-debug-info=build/app/outputs/symbols
 
