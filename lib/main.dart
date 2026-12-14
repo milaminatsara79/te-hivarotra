@@ -518,7 +518,7 @@ class _SimulateurLibreWizardState extends State<SimulateurLibreWizard> {
                   segments: const [
                     ButtonSegment(
                       value: 0,
-                      label: Text('1.Coût de revient ?'),
+                      label: Text('1.Dépenses ?'),
                       icon: Icon(Icons.edit_note),
                     ),
                     ButtonSegment(
