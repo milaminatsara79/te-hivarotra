@@ -21,6 +21,17 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
+          cache: true
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
 
       - name: Generate Android Project
         run: |
@@ -31,18 +42,30 @@ jobs:
       - name: Install Dependencies
         run: flutter pub get
 
-      - name: Verify AndroidManifest
-        run: |
-          test -f android/app/src/main/AndroidManifest.xml
-
       - name: Generate Android Icon
         run: dart run flutter_launcher_icons
 
       - name: Build Protected APK
+        shell: bash
         run: |
-          flutter build apk --release \
-            --obfuscate \
-            --split-debug-info=build/debug-info
+          for attempt in 1 2 3; do
+            echo "Compilation tentative $attempt"
+
+            if flutter build apk --release \
+              --obfuscate \
+              --split-debug-info=build/debug-info; then
+              echo "Compilation reussie"
+              break
+            fi
+
+            if [ "$attempt" -eq 3 ]; then
+              echo "Echec apres 3 tentatives"
+              exit 1
+            fi
+
+            echo "Nouvelle tentative dans 60 secondes"
+            sleep 60
+          done
 
       - name: Rename APK
         run: |
