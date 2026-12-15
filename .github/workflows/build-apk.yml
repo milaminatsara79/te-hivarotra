@@ -9,19 +9,31 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
-          cache: true
 
-      - name: Check Flutter environment
-        run: flutter doctor -v
+      - name: Generate Android Project
+        run: |
+          flutter create --platforms=android \
+            --project-name hay_varotra \
+            --org com.hayvarotra .
 
-      - name: Install dependencies
+      - name: Install Dependencies
         run: flutter pub get
+
+      - name: Verify AndroidManifest
+        run: |
+          test -f android/app/src/main/AndroidManifest.xml
 
       - name: Generate Android Icon
         run: dart run flutter_launcher_icons
@@ -49,4 +61,4 @@ jobs:
         with:
           name: hay-varotra-debug-symbols
           path: build/debug-info/
-          retention-days: 7
+          if-no-files-found: error
