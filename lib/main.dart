@@ -1435,7 +1435,10 @@ class _SimulateurLibreWizardState extends State<SimulateurLibreWizard> {
                   ),
                 ),
               ),
-	 ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
