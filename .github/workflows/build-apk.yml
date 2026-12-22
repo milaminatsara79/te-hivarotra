@@ -1,87 +1,44 @@
-name: Build Flutter APK
-
+name: Build Android APK
 on:
   workflow_dispatch:
+  push:
+    branches: [main, master]
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
+    permissions:
+      contents: read
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
-
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '17'
-
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          channel: 'stable'
+          channel: stable
           cache: true
-
-      - name: Cache Gradle
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: |
-            gradle-${{ runner.os }}-
-
-      - name: Generate Android Project
+      - name: Prepare Flutter project
         run: |
-          flutter create --platforms=android \
-            --project-name hay_varotra \
-            --org com.hayvarotra .
-
-      - name: Install Dependencies
+          if [ ! -f android/app/build.gradle ] && [ ! -f android/app/build.gradle.kts ]; then
+            flutter create --platforms=android --project-name hay_varotra .
+          fi
+          mkdir -p lib
+          if [ -f main.dart ]; then cp main.dart lib/main.dart; fi
+          test -f lib/main.dart
+      - name: Install dependencies
         run: flutter pub get
-
-      - name: Generate Android Icon
-        run: dart run flutter_launcher_icons
-
-      - name: Build Protected APK
-        shell: bash
-        run: |
-          for attempt in 1 2 3; do
-            echo "Compilation tentative $attempt"
-
-            if flutter build apk --release \
-              --obfuscate \
-              --split-debug-info=build/debug-info; then
-              echo "Compilation reussie"
-              break
-            fi
-
-            if [ "$attempt" -eq 3 ]; then
-              echo "Echec apres 3 tentatives"
-              exit 1
-            fi
-
-            echo "Nouvelle tentative dans 60 secondes"
-            sleep 60
-          done
-
-      - name: Rename APK
-        run: |
-          mv build/app/outputs/flutter-apk/app-release.apk \
-             build/app/outputs/flutter-apk/hay-varotra.apk
-
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+      - name: Build APK
+        run: flutter build apk --release
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: hay-varotra
-          path: build/app/outputs/flutter-apk/hay-varotra.apk
-          if-no-files-found: error
-
-      - name: Upload Debug Symbols
-        uses: actions/upload-artifact@v4
-        with:
-          name: hay-varotra-debug-symbols
-          path: build/debug-info/
+          name: hay-varotra-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
