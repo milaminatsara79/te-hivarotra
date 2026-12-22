@@ -1,22 +1,21 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
 import 'dart:ui' as ui;
-import 'dart:typed_data';
-
+import 'package:cryptography/cryptography.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-void main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-
-  await SystemChrome.setEnabledSystemUIMode(
+  SystemChrome.setEnabledSystemUIMode(
     SystemUiMode.manual,
-    overlays: [SystemUiOverlay.top, SystemUiOverlay.bottom],
+    overlays: SystemUiOverlay.values,
   );
-
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-  ]);
-
   runApp(const RentabiliteLibreApp());
 }
 
@@ -26,15 +25,254 @@ class RentabiliteLibreApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Simulateur Universel Vendeur',
+      title: 'Hay varotra',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
         useMaterial3: true,
+        colorSchemeSeed: const Color(0xFF153E75),
+        scaffoldBackgroundColor: const Color(0xFFF0F4F8),
+        fontFamily: 'Roboto',
       ),
-      home: const SimulateurLibreWizard(),
+      builder: (context, child) {
+        return Container(
+          color: const Color(0xFF0F294A),
+          child: SafeArea(
+            top: false,
+            bottom: true,
+            child: Column(
+              children: [
+                Expanded(child: child ?? const SizedBox.shrink()),
+                Container(
+                  width: double.infinity,
+                  color: const Color(0xFF0F294A),
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: const Text(
+                    "Développé par Fidinirin'Arimanana",
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+      home: const ActivationGateScreen(),
     );
   }
+}
+
+class ActivationGateScreen extends StatefulWidget {
+  const ActivationGateScreen({super.key});
+  @override
+  State<ActivationGateScreen> createState() => _ActivationGateScreenState();
+}
+
+class _ActivationGateScreenState extends State<ActivationGateScreen> {
+  static const _deviceIdKey = 'hay_varotra_device_id_v2';
+  static const _licenseKey = 'hay_varotra_ed25519_license_v1';
+  // Remplacer avec la cle publique brute Ed25519 (32 octets), en Base64.
+  static const _publicKeyBase64 = 'FxF83bAV+9TY50RWhupw96vvQwzoQHP0lmhqqrv2VnM=';
+  final _codeController = TextEditingController();
+  String _deviceId = '';
+  bool _loading = true;
+  bool _activated = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _initialize();
+  }
+
+  String _newDeviceId() {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    final random = Random.secure();
+    String group() => List.generate(4, (_) => alphabet[random.nextInt(alphabet.length)]).join();
+    return 'VAROTRA-${group()}-${group()}';
+  }
+
+  Future<bool> _validSignature(String code, String id) async {
+    try {
+      if (!code.startsWith('VAR1-')) return false;
+      final publicBytes = base64Decode(_publicKeyBase64);
+      if (publicBytes.length != 32) return false;
+      final encoded = code.substring(5);
+      if (!RegExp(r'^[A-Za-z0-9_-]{86}$').hasMatch(encoded)) return false;
+      final signature = base64Url.decode(base64Url.normalize(encoded));
+      if (signature.length != 64) return false;
+      final algorithm = Ed25519();
+      return await algorithm.verify(
+        utf8.encode('VAROTRA-V1|$id'),
+        signature: Signature(signature, publicKey: SimplePublicKey(publicBytes, type: KeyPairType.ed25519)),
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _initialize() async {
+    final prefs = await SharedPreferences.getInstance();
+    var id = prefs.getString(_deviceIdKey);
+    if (id == null || !RegExp(r'^VAROTRA-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$').hasMatch(id)) {
+      id = _newDeviceId();
+      await prefs.setString(_deviceIdKey, id);
+    }
+    final saved = prefs.getString(_licenseKey) ?? '';
+    final active = await _validSignature(saved, id);
+    if (!mounted) return;
+    setState(() { _deviceId = id!; _activated = active; _loading = false; });
+  }
+
+  Future<void> _activate() async {
+    final code = _codeController.text.trim();
+    if (!await _validSignature(code, _deviceId)) {
+      if (mounted) setState(() => _error = 'Cle invalide ou cle publique non configuree.');
+      return;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_licenseKey, code);
+    if (mounted) setState(() { _activated = true; _error = null; });
+  }
+
+  @override
+  void dispose() { _codeController.dispose(); super.dispose(); }
+
+  Future<void> _showActivationDialog() async {
+    _error = null;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, refresh) => AlertDialog(
+          title: const Text('Fampandehanana / Activation'),
+          content: SingleChildScrollView(child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Alefaso amin’ny mpivarotra ity identifiant ity mba hahazoana kaody:'),
+              const SizedBox(height: 10),
+              SelectableText(_deviceId, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+              TextButton.icon(
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: _deviceId));
+                  if (dialogContext.mounted) {
+                    ScaffoldMessenger.of(dialogContext).showSnackBar(
+                      const SnackBar(content: Text('Identifiant voadika')),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.copy), label: const Text('Adikao ny identifiant'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _codeController,
+                minLines: 2, maxLines: 3,
+                decoration: InputDecoration(
+                  labelText: 'Kaody activation VAR1-',
+                  border: const OutlineInputBorder(),
+                  errorText: _error,
+                ),
+              ),
+            ],
+          )),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Hiverina')),
+            FilledButton(
+              onPressed: () async {
+                await _activate();
+                if (!dialogContext.mounted) return;
+                if (_activated) {
+                  Navigator.pop(dialogContext);
+                } else {
+                  refresh(() {});
+                }
+              },
+              child: const Text('Hampandeha / Activer'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    if (_activated) return const SimulateurLibreWizard();
+    const points = [
+      'Ny vola ilaina hanombohana ny fandraharahanao.',
+      'Ny isan’ny entana kasainao hovokarina na hamidy.',
+      'Ny vidin’ny entana tsirairay.',
+      'Ny isan’ny entana farafahakeliny tsy maintsy amidy mba hiverenan’ny vola lany.',
+      'Ny tombom-barotra mety ho azonao rehefa mihoatra io fetra io ny varotra.',
+    ];
+    return Scaffold(
+      backgroundColor: const Color(0xFFF0F6F3),
+      body: SafeArea(child: Center(child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Card(
+            elevation: 3,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            child: Padding(
+              padding: const EdgeInsets.all(22),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                const Icon(Icons.trending_up, size: 56, color: Color(0xFF087A62)),
+                const SizedBox(height: 10),
+                const Text('📈 KAJIO NY TOMBOM-BAROTRAO!',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold, color: Color(0xFF124F46))),
+                const SizedBox(height: 12),
+                const Text('Aza miditra amin’ny fandraharahana an-jambany!',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 18),
+                const Text('Ity application ity dia manampy anao hamantatra mialoha:',
+                  style: TextStyle(fontSize: 15)),
+                const SizedBox(height: 10),
+                ...points.map((point) => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Icon(Icons.check_circle, color: Color(0xFF087A62), size: 21),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(point, style: const TextStyle(fontSize: 14.5))),
+                  ]),
+                )),
+                const SizedBox(height: 14),
+                const Text('Fantaro mialoha ny kajinao, dia mandraisa fanapahan-kevitra tsara kokoa!',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 18),
+                Container(
+                  padding: const EdgeInsets.all(15),
+                  decoration: BoxDecoration(color: const Color(0xFFE3F4EC), borderRadius: BorderRadius.circular(12)),
+                  child: const Column(children: [
+                    Text('💰 Saran’ny fampiasana: 5 000 Ar', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                    SizedBox(height: 7),
+                    SelectableText('📲 MVola: 0341230379', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                  ]),
+                ),
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  onPressed: _showActivationDialog,
+                  icon: const Icon(Icons.lock_open),
+                  label: const Text('ACTIVER / HAMPANDEHA'),
+                  style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ))),
+    );
+  }
+
 }
 
 class LigneDepense {
@@ -42,15 +280,15 @@ class LigneDepense {
   final TextEditingController montantController;
 
   LigneDepense({String nom = '', String montant = ''})
-    : nomController = TextEditingController(text: nom),
-      montantController = TextEditingController(text: montant);
+      : nomController = TextEditingController(text: nom),
+        montantController = TextEditingController(text: montant);
 
-  double get valeur => double.tryParse(montantController.text) ?? 0;
+  double get valeur => (double.tryParse(montantController.text.trim().replaceAll(',', '.')) ?? 0).clamp(0, double.maxFinite).toDouble();
 
   Map<String, dynamic> toJson() => {
-    'nom': nomController.text,
-    'montant': montantController.text,
-  };
+        'nom': nomController.text,
+        'montant': montantController.text,
+      };
 
   factory LigneDepense.fromJson(Map<String, dynamic> json) =>
       LigneDepense(nom: json['nom'] ?? '', montant: json['montant'] ?? '0');
@@ -69,6 +307,8 @@ class SimulateurLibreWizard extends StatefulWidget {
 }
 
 class _SimulateurLibreWizardState extends State<SimulateurLibreWizard> {
+  static const String _storageKey = 'hay_varotra_projets_v1';
+
   int _currentStep = 0;
   final GlobalKey _graphKey = GlobalKey();
 
@@ -93,7 +333,7 @@ class _SimulateurLibreWizardState extends State<SimulateurLibreWizard> {
 
   List<LigneDepense> _chargesVariables = [];
   List<LigneDepense> _chargesFixes = [];
-  final List<Map<String, dynamic>> _projetsSauvegardes = [];
+  List<Map<String, dynamic>> _projetsSauvegardes = [];
 
   final _produitController = TextEditingController(text: '30');
   final _prixController = TextEditingController(text: '500');
@@ -107,6 +347,42 @@ class _SimulateurLibreWizardState extends State<SimulateurLibreWizard> {
   void initState() {
     super.initState();
     _chargerExemple('Pistaches');
+    _chargerProjetsDepuisMemoire();
+  }
+
+  Future<void> _chargerProjetsDepuisMemoire() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_storageKey);
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return;
+      final projets = decoded.whereType<Map>().map((e) =>
+          Map<String, dynamic>.from(e)).toList();
+      if (!mounted) return;
+      setState(() => _projetsSauvegardes = projets);
+    } catch (e) {
+      debugPrint('Chargement des projets impossible : $e');
+    }
+  }
+
+
+  void _libererAnciennesLignes(List<LigneDepense> anciennes) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final ligne in anciennes) {
+        ligne.dispose();
+      }
+    });
+  }
+
+  double _nombreSaisi(String texte) {
+    final value = double.tryParse(texte.trim().replaceAll(',', '.')) ?? 0;
+    return value.isFinite && value >= 0 ? value : 0;
+  }
+
+  Future<void> _enregistrerListeEnMemoire() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_storageKey, jsonEncode(_projetsSauvegardes));
   }
 
   String get unite {
@@ -127,7 +403,7 @@ class _SimulateurLibreWizardState extends State<SimulateurLibreWizard> {
     }
   }
 
-  void _sauvegarderProjetActuel() {
+  Future<void> _sauvegarderProjetActuel() async {
     final nomProjet = _projetController.text.trim().isEmpty
         ? 'Projet sans nom'
         : _projetController.text.trim();
@@ -146,22 +422,19 @@ class _SimulateurLibreWizardState extends State<SimulateurLibreWizard> {
       _projetsSauvegardes.insert(0, nouveauProjet);
     });
 
+    await _enregistrerListeEnMemoire();
+
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('✅ Projet "$nomProjet" ajouté à la liste !'),
+        content: Text('✅ Projet "$nomProjet" enregistré sur le téléphone !'),
         backgroundColor: Colors.teal,
       ),
     );
   }
 
   void _appliquerDonneesProjet(Map<String, dynamic> data) {
-    for (var l in _chargesVariables) {
-      l.dispose();
-    }
-    for (var l in _chargesFixes) {
-      l.dispose();
-    }
-
+    final anciennes = [..._chargesVariables, ..._chargesFixes];
     setState(() {
       _projetController.text = data['nom'] ?? '';
       _appliquerUnite(data['unite'] ?? 'unité');
@@ -175,33 +448,64 @@ class _SimulateurLibreWizardState extends State<SimulateurLibreWizard> {
       final px = (data['prix'] ?? 500) as num;
       _definirProduitEtPrix(qte.toDouble(), px.toDouble());
     });
+    _libererAnciennesLignes(anciennes);
+  }
+
+  Future<Uint8List?> _capturerGraphiqueBytes() async {
+    RenderRepaintBoundary? boundary =
+        _graphKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+    if (boundary == null) return null;
+    await WidgetsBinding.instance.endOfFrame;
+    boundary = _graphKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+    if (boundary == null || boundary.debugNeedsPaint) return null;
+    final ui.Image image = await boundary.toImage(pixelRatio: 2.5);
+    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+    final result = byteData?.buffer.asUint8List();
+    image.dispose();
+    return result;
+  }
+
+  Future<void> _partagerImageGraphique() async {
+    try {
+      final pngBytes = await _capturerGraphiqueBytes();
+      if (pngBytes == null) return;
+
+      final tempDir = await getTemporaryDirectory();
+      final nomFichier =
+          'hay_varotra_${DateTime.now().millisecondsSinceEpoch}.png';
+      final file = await File('${tempDir.path}/$nomFichier').create();
+      await file.writeAsBytes(pngBytes);
+
+      await Share.shareXFiles(
+        [XFile(file.path)],
+        text:
+            'Analyse de rentabilité (${_projetController.text}) - Hay varotra',
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erreur lors du partage : $e')),
+        );
+      }
+    }
   }
 
   Future<void> _afficherImageGraphique() async {
     try {
-      RenderRepaintBoundary? boundary =
-          _graphKey.currentContext?.findRenderObject()
-              as RenderRepaintBoundary?;
-      if (boundary == null) return;
+      final pngBytes = await _capturerGraphiqueBytes();
+      if (pngBytes == null || !mounted) return;
 
-      ui.Image image = await boundary.toImage(pixelRatio: 2.5);
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (byteData == null) return;
-
-      final Uint8List pngBytes = byteData.buffer.asUint8List();
-
-      if (!mounted) return;
       showDialog(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('Image du graphique générée'),
+          title: const Text('Aperçu du graphique'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Image.memory(pngBytes),
               const SizedBox(height: 8),
               const Text(
-                'Capture prête pour exportation ou impression.',
+                'Vous pouvez enregistrer ou envoyer cette image.',
                 style: TextStyle(fontSize: 12, color: Colors.grey),
               ),
             ],
@@ -211,25 +515,28 @@ class _SimulateurLibreWizardState extends State<SimulateurLibreWizard> {
               onPressed: () => Navigator.pop(context),
               child: const Text('Fermer'),
             ),
+            FilledButton.icon(
+              onPressed: () {
+                Navigator.pop(context);
+                _partagerImageGraphique();
+              },
+              icon: const Icon(Icons.share, size: 18),
+              label: const Text('Enregistrer / Partager'),
+            ),
           ],
         ),
       );
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Erreur image : $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erreur image : $e')),
+        );
       }
     }
   }
 
   void _chargerExemple(String type) {
-    for (var l in _chargesVariables) {
-      l.dispose();
-    }
-    for (var l in _chargesFixes) {
-      l.dispose();
-    }
-
+    final anciennes = [..._chargesVariables, ..._chargesFixes];
     setState(() {
       if (type == 'Assiettes de frites') {
         _projetController.text = 'Assiettes de frites';
@@ -302,7 +609,7 @@ class _SimulateurLibreWizardState extends State<SimulateurLibreWizard> {
         ];
         _definirProduitEtPrix(60, 250);
       } else if (type == 'Boucles d\'oreilles') {
-        _projetController.text = 'Boucles d\'oreilles artisanales';
+        _projetController.text = "Boucles d'oreilles artisanales";
         _appliquerUnite('paire');
         _chargesVariables = [
           LigneDepense(nom: 'Perles, raphia & fils', montant: '8000'),
@@ -337,15 +644,16 @@ class _SimulateurLibreWizardState extends State<SimulateurLibreWizard> {
         _definirProduitEtPrix(30, 500);
       }
     });
+    _libererAnciennesLignes(anciennes);
   }
 
   void _definirProduitEtPrix(double produit, double prix) {
-    _nombreProduits = produit;
-    _prixVente = prix;
+    _nombreProduits = produit.isFinite ? produit.clamp(0, 1000000000).toDouble() : 0;
+    _prixVente = prix.isFinite ? prix.clamp(0, 1000000000).toDouble() : 0;
     _produitController.text = produit.round().toString();
     _prixController.text = prix.round().toString();
-    _maxSliderProduit = (produit * 2.5).clamp(50, 10000);
-    _maxSliderPrix = (prix * 2.5).clamp(500, 500000);
+    _maxSliderProduit = (_nombreProduits * 2.5).clamp(50, 2500000000).toDouble();
+    _maxSliderPrix = (_prixVente * 2.5).clamp(500, 2500000000).toDouble();
   }
 
   double get totalChargesVariables =>
@@ -378,13 +686,13 @@ class _SimulateurLibreWizardState extends State<SimulateurLibreWizard> {
   void _ouvrirMesProjetsSauvegardes() {
     showModalBottomSheet(
       context: context,
+      useSafeArea: true,
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setModalState) {
             return SafeArea(
-              bottom: true,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 24.0),
+                padding: const EdgeInsets.all(16.0),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -426,10 +734,11 @@ class _SimulateurLibreWizardState extends State<SimulateurLibreWizard> {
                               },
                               trailing: IconButton(
                                 icon: const Icon(Icons.delete, color: Colors.red),
-                                onPressed: () {
+                                onPressed: () async {
                                   setState(
                                     () => _projetsSauvegardes.removeAt(index),
                                   );
+                                  await _enregistrerListeEnMemoire();
                                   setModalState(() {});
                                 },
                               ),
@@ -451,7 +760,10 @@ class _SimulateurLibreWizardState extends State<SimulateurLibreWizard> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Te-hivarotra...', style: TextStyle(fontSize: 20)),
+        title: const Text(
+          'Hay varotra',
+          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+        ),
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
         actions: [
           IconButton(
@@ -500,7 +812,7 @@ class _SimulateurLibreWizardState extends State<SimulateurLibreWizard> {
               ),
               PopupMenuItem(
                 value: 'Soupe spéciale',
-                child: Text('🍜 Soupe spéciale (bol)'),
+                child: Text('🍜 Soupe spéciale matsiro'),
               ),
             ],
           ),
@@ -508,48 +820,48 @@ class _SimulateurLibreWizardState extends State<SimulateurLibreWizard> {
       ),
       body: SafeArea(
         bottom: true,
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 16.0),
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(8.0),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(8.0),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
                 child: SegmentedButton<int>(
-                  segments: const [
-                    ButtonSegment(
-                      value: 0,
-                      label: Text('1.Total Dépense'),
-                      icon: Icon(Icons.edit_note),
-                    ),
-                    ButtonSegment(
-                      value: 1,
-                      label: Text('2.Prix & Produit'),
-                      icon: Icon(Icons.sell),
-                    ),
-                    ButtonSegment(
-                      value: 2,
-                      label: Text('3.Graphe analysis'),
-                      icon: Icon(Icons.show_chart),
-                    ),
-                  ],
-                  selected: {_currentStep},
-                  onSelectionChanged: (Set<int> newSelection) {
-                    setState(() => _currentStep = newSelection.first);
-                  },
-                ),
+                segments: const [
+                  ButtonSegment(
+                    value: 0,
+                    label: Text('1.Total Dépense'),
+                    icon: Icon(Icons.edit_note),
+                  ),
+                  ButtonSegment(
+                    value: 1,
+                    label: Text('2.Prix & Produit'),
+                    icon: Icon(Icons.sell),
+                  ),
+                  ButtonSegment(
+                    value: 2,
+                    label: Text('3.Graphe analysis'),
+                    icon: Icon(Icons.show_chart),
+                  ),
+                ],
+                selected: {_currentStep},
+                onSelectionChanged: (Set<int> newSelection) {
+                  setState(() => _currentStep = newSelection.first);
+                },
               ),
-              Expanded(
-                child: IndexedStack(
-                  index: _currentStep,
-                  children: [
-                    _buildEcranDepenses(),
-                    _buildEcranProductionVente(),
-                    _buildEcranGraphique(),
-                  ],
-                ),
+            ),
+            ),
+            Expanded(
+              child: IndexedStack(
+                index: _currentStep,
+                children: [
+                  _buildEcranDepenses(),
+                  _buildEcranProductionVente(),
+                  _buildEcranGraphique(),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -578,7 +890,7 @@ class _SimulateurLibreWizardState extends State<SimulateurLibreWizard> {
             Expanded(
               flex: 2,
               child: DropdownButtonFormField<String>(
-                value: _uniteSelectionnee,
+                initialValue: _uniteSelectionnee,
                 isExpanded: true,
                 decoration: const InputDecoration(
                   labelText: 'Unité',
@@ -645,9 +957,9 @@ class _SimulateurLibreWizardState extends State<SimulateurLibreWizard> {
             hintNom: 'Ingrédient ou emballage',
             onDelete: _chargesVariables.length > 1
                 ? () => setState(() {
-                    ligne.dispose();
-                    _chargesVariables.removeAt(idx);
-                  })
+                      _chargesVariables.removeAt(idx);
+                      WidgetsBinding.instance.addPostFrameCallback((_) => ligne.dispose());
+                    })
                 : null,
           );
         }),
@@ -678,8 +990,8 @@ class _SimulateurLibreWizardState extends State<SimulateurLibreWizard> {
             ligne: ligne,
             hintNom: 'Frais fixe (transport, ticket...)',
             onDelete: () => setState(() {
-              ligne.dispose();
               _chargesFixes.removeAt(idx);
+              WidgetsBinding.instance.addPostFrameCallback((_) => ligne.dispose());
             }),
           );
         }),
@@ -798,12 +1110,12 @@ class _SimulateurLibreWizardState extends State<SimulateurLibreWizard> {
                   ),
                 ),
                 onChanged: (val) {
-                  final parsed = double.tryParse(val);
-                  if (parsed != null && parsed >= 1) {
+                  final parsed = _nombreSaisi(val);
+                  {
                     setState(() {
-                      _nombreProduits = parsed;
+                      _nombreProduits = parsed.clamp(0, 1000000000).toDouble();
                       if (_nombreProduits > _maxSliderProduit) {
-                        _maxSliderProduit = _nombreProduits * 1.5;
+                        _maxSliderProduit = (_nombreProduits * 1.5).clamp(50, 2500000000).toDouble();
                       }
                     });
                   }
@@ -813,15 +1125,14 @@ class _SimulateurLibreWizardState extends State<SimulateurLibreWizard> {
             const SizedBox(width: 8),
             Expanded(
               child: Slider(
-                value: _nombreProduits.clamp(1, _maxSliderProduit),
-                min: 1,
+                value: _nombreProduits.clamp(0, _maxSliderProduit).toDouble(),
+                min: 0,
                 max: _maxSliderProduit,
                 onChanged: (val) {
                   setState(() {
                     _nombreProduits = val.roundToDouble();
-                    _produitController.text = _nombreProduits
-                        .round()
-                        .toString();
+                    _produitController.text =
+                        _nombreProduits.round().toString();
                   });
                 },
               ),
@@ -845,23 +1156,23 @@ class _SimulateurLibreWizardState extends State<SimulateurLibreWizard> {
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
                 ),
-                decoration: InputDecoration(
+                decoration: const InputDecoration(
                   hintText: '500',
                   suffixText: 'Ar',
-                  border: const OutlineInputBorder(),
+                  border: OutlineInputBorder(),
                   isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(
+                  contentPadding: EdgeInsets.symmetric(
                     horizontal: 10,
                     vertical: 12,
                   ),
                 ),
                 onChanged: (val) {
-                  final parsed = double.tryParse(val);
-                  if (parsed != null && parsed >= 1) {
+                  final parsed = _nombreSaisi(val);
+                  {
                     setState(() {
-                      _prixVente = parsed;
+                      _prixVente = parsed.clamp(0, 1000000000).toDouble();
                       if (_prixVente > _maxSliderPrix) {
-                        _maxSliderPrix = _prixVente * 1.5;
+                        _maxSliderPrix = (_prixVente * 1.5).clamp(500, 2500000000).toDouble();
                       }
                     });
                   }
@@ -871,8 +1182,8 @@ class _SimulateurLibreWizardState extends State<SimulateurLibreWizard> {
             const SizedBox(width: 8),
             Expanded(
               child: Slider(
-                value: _prixVente.clamp(10, _maxSliderPrix),
-                min: 10,
+                value: _prixVente.clamp(0, _maxSliderPrix).toDouble(),
+                min: 0,
                 max: _maxSliderPrix,
                 onChanged: (val) {
                   setState(() {
@@ -972,7 +1283,7 @@ class _SimulateurLibreWizardState extends State<SimulateurLibreWizard> {
                         const SizedBox(height: 2),
                         Text(
                           estRentable
-                              ? '✅ Rentable dès le ${articlesNecessaires}ème $unite ! Bénéfice max : +${beneficeNetFinal.toStringAsFixed(0)} Ar'
+                              ? '✅ Rentable dès le $articlesNecessairesème $unite ! Bénéfice max : +${beneficeNetFinal.toStringAsFixed(0)} Ar'
                               : '❌ Produits insuffisants ($articlesNecessaires ${unite}s nécessaires sur ${_nombreProduits.round()})',
                           style: const TextStyle(fontSize: 12),
                           textAlign: TextAlign.center,
@@ -1004,7 +1315,7 @@ class _SimulateurLibreWizardState extends State<SimulateurLibreWizard> {
                         _LegendItem(color: Colors.red, label: 'Zone de Perte'),
                         _LegendItem(
                           color: Colors.blue,
-                          label: 'Zone de  Bénéfice',
+                          label: 'Zone de Bénéfice',
                         ),
                         _LegendItem(color: Colors.deepOrange, label: 'Seuil'),
                         _LegendItem(
@@ -1035,14 +1346,14 @@ class _SimulateurLibreWizardState extends State<SimulateurLibreWizard> {
                 child: FilledButton.icon(
                   onPressed: _afficherImageGraphique,
                   icon: const Icon(Icons.image, size: 18),
-                  label: const Text('Aperçu Image'),
+                  label: const Text('Aperçu / Partager'),
                 ),
               ),
             ],
           ),
         ),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
           decoration: BoxDecoration(
             color: Colors.grey.shade100,
             border: Border(top: BorderSide(color: Colors.grey.shade300)),
@@ -1063,15 +1374,14 @@ class _SimulateurLibreWizardState extends State<SimulateurLibreWizard> {
                   ),
                   Expanded(
                     child: Slider(
-                      value: _nombreProduits.clamp(1, _maxSliderProduit),
-                      min: 1,
+                      value: _nombreProduits.clamp(0, _maxSliderProduit).toDouble(),
+                      min: 0,
                       max: _maxSliderProduit,
                       onChanged: (val) {
                         setState(() {
                           _nombreProduits = val.roundToDouble();
-                          _produitController.text = _nombreProduits
-                              .round()
-                              .toString();
+                          _produitController.text =
+                              _nombreProduits.round().toString();
                         });
                       },
                     ),
@@ -1092,8 +1402,8 @@ class _SimulateurLibreWizardState extends State<SimulateurLibreWizard> {
                   ),
                   Expanded(
                     child: Slider(
-                      value: _prixVente.clamp(10, _maxSliderPrix),
-                      min: 10,
+                      value: _prixVente.clamp(0, _maxSliderPrix).toDouble(),
+                      min: 0,
                       max: _maxSliderPrix,
                       onChanged: (val) {
                         setState(() {
@@ -1105,10 +1415,27 @@ class _SimulateurLibreWizardState extends State<SimulateurLibreWizard> {
                   ),
                 ],
               ),
-            ],
-          ),
-        ),
-      ],
+
+              Padding(
+                padding: const EdgeInsets.only(top: 2.0, bottom: 2.0),
+                child: Text.rich(
+                  TextSpan(
+                    text: 'Mihary manomboka amin\'ny kely fa nosainina tsara  ',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontStyle: FontStyle.italic,
+                      color: Colors.black54,
+                    ),
+                    children: [
+                      WidgetSpan(
+                        alignment: PlaceholderAlignment.middle,
+                        child: Icon(Icons.sentiment_satisfied_alt, size: 16),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+	 ],
     );
   }
 }
@@ -1241,9 +1568,9 @@ class RentabiliteGraphPainter extends CustomPainter {
       11,
       bold: true,
     );
-    double finZonePerteX = (seuilX != null && seuilX! < produitMax)
-        ? seuilX!
-        : produitMax;
+
+    double finZonePerteX =
+        (seuilX != null && seuilX! < produitMax) ? seuilX! : produitMax;
     final lossPath = Path()
       ..moveTo(toCanvas(0, 0).dx, toCanvas(0, 0).dy)
       ..lineTo(toCanvas(0, depenseTotale).dx, toCanvas(0, depenseTotale).dy)
@@ -1316,7 +1643,7 @@ class RentabiliteGraphPainter extends CustomPainter {
       Offset breakEvenPoint = toCanvas(seuilX!, depenseTotale);
 
       final dashPaint = Paint()
-        ..color = Colors.deepOrange.withOpacity(0.8)
+        ..color = Colors.deepOrange.withValues(alpha:0.8)
         ..strokeWidth = 1.5;
       canvas.drawLine(
         Offset(breakEvenPoint.dx, graphHeight),
@@ -1340,7 +1667,7 @@ class RentabiliteGraphPainter extends CustomPainter {
     canvas.drawPath(
       path,
       Paint()
-        ..color = color.withOpacity(0.08)
+        ..color = color.withValues(alpha:0.08)
         ..style = PaintingStyle.fill,
     );
 
@@ -1348,7 +1675,7 @@ class RentabiliteGraphPainter extends CustomPainter {
     canvas.clipPath(path);
 
     final hatchPaint = Paint()
-      ..color = color.withOpacity(0.45)
+      ..color = color.withValues(alpha:0.45)
       ..strokeWidth = 1.3;
 
     const double step = 8.0;
