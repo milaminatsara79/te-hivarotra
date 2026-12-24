@@ -149,12 +149,12 @@ class _ActivationGateScreenState extends State<ActivationGateScreen> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, refresh) => AlertDialog(
-          title: const Text('Fampandehanana / Activation'),
+          title: const Text('Fampandehanana / Activation application'),
           content: SingleChildScrollView(child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Alefaso amin’ny mpivarotra ity identifiant ity mba hahazoana kaody:'),
+              const Text('Alefaso sms_message amin’ny laharana finday nandefasanao Mvola ity mari-pamantarana misoratra ambany ity mba ahazoanao kaody:'),
               const SizedBox(height: 10),
               SelectableText(_deviceId, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
               TextButton.icon(
@@ -162,11 +162,11 @@ class _ActivationGateScreenState extends State<ActivationGateScreen> {
                   await Clipboard.setData(ClipboardData(text: _deviceId));
                   if (dialogContext.mounted) {
                     ScaffoldMessenger.of(dialogContext).showSnackBar(
-                      const SnackBar(content: Text('Identifiant voadika')),
+                      const SnackBar(content: Text('Mari-pamantarana voadika')),
                     );
                   }
                 },
-                icon: const Icon(Icons.copy), label: const Text('Adikao ny identifiant'),
+                icon: const Icon(Icons.copy), label: const Text('Adikao io teny ambony io'),
               ),
               const SizedBox(height: 12),
               TextField(
@@ -223,11 +223,11 @@ class _ActivationGateScreenState extends State<ActivationGateScreen> {
             child: Padding(
               padding: const EdgeInsets.all(22),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                const Icon(Icons.trending_up, size: 56, color: Color(0xFF087A62)),
+                //const Icon(Icons.trending_up, size: 56, color: Color(0xFF087A62)),
                 const SizedBox(height: 10),
-                const Text('📈 KAJIO NY TOMBOM-BAROTRAO!',
+                const Text('📈 KAJIO MIALOHA IZAY METY HO TOMBOM-BAROTRAO',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold, color: Color(0xFF124F46))),
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF124F46))),
                 const SizedBox(height: 12),
                 const Text('Aza miditra amin’ny fandraharahana an-jambany!',
                   textAlign: TextAlign.center,
@@ -253,9 +253,10 @@ class _ActivationGateScreenState extends State<ActivationGateScreen> {
                   padding: const EdgeInsets.all(15),
                   decoration: BoxDecoration(color: const Color(0xFFE3F4EC), borderRadius: BorderRadius.circular(12)),
                   child: const Column(children: [
-                    Text('💰 Saran’ny fampiasana: 5 000 Ar', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                    Text('💰 Sarany : 5 000 Ar', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
                     SizedBox(height: 7),
-                    SelectableText('📲 MVola: 0341230379', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                    SelectableText('📲 Alefaso MVola: 0341230379', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                    Text('Herinomenjanahary', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                   ]),
                 ),
                 const SizedBox(height: 20),
